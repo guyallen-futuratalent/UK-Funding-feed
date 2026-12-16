@@ -1,0 +1,37 @@
+name: Read Companies House SH01 filings
+
+on:
+  schedule:
+    - cron: '30 0 * * *'   # every night at 00:30 UTC
+  workflow_dispatch: {}     # allows a manual run from the Actions tab
+
+permissions:
+  contents: write
+
+concurrency:
+  group: read-stream
+  cancel-in-progress: false
+
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Read stream and send SH01s to n8n
+        env:
+          CH_STREAM_KEY: ${{ secrets.CH_STREAM_KEY }}
+          N8N_WEBHOOK_URL: ${{ secrets.N8N_WEBHOOK_URL }}
+        run: node read-stream.mjs
+      - name: Save stream position
+        run: |
+          if [ -n "$(git status --porcelain state.json)" ]; then
+            git config user.name "uk-funding-feed"
+            git config user.email "actions@users.noreply.github.com"
+            git add state.json
+            git commit -m "Save stream position"
+            git push
+          fi
